@@ -1,0 +1,111 @@
+import os
+import re
+import pefile
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+
+resultados = []
+
+def analizar_directorio(directorio):
+    for root, _, files in os.walk(directorio):
+        for archivo in files:
+            ruta = os.path.join(root, archivo)
+            extension = os.path.splitext(archivo)[1].lower()
+
+            hallazgos = {
+                "archivo": ruta,
+                "extension": extension,
+                "firma_digital": "No aplica",
+                "advertencias": []
+            }
+
+            if extension in ['.dll', '.exe']:
+                hallazgos["firma_digital"] = analizar_firma(ruta)
+
+            if extension in ['.config', '.xml', '.application', '.exe.config']:
+                hallazgos["advertencias"].extend(buscar_info_sensible(ruta))
+
+            if extension in ['.pdb', '.vshost.exe', '.vshost.application']:
+                hallazgos["advertencias"].append("Archivo de depuración detectado.")
+
+            resultados.append(hallazgos)
+
+def buscar_info_sensible(archivo):
+    advertencias = []
+    try:
+        with open(archivo, 'r', encoding='utf-8', errors='ignore') as f:
+            contenido = f.read()
+            if re.search(r'password\s*=\s*["\']?.+["\']?', contenido, re.IGNORECASE):
+                advertencias.append("Posible contraseña encontrada.")
+            if "connectionstring" in contenido.lower():
+                advertencias.append("Cadena de conexión detectada.")
+            if re.search(r'(apikey|secret|token)\s*=\s*["\']?.+["\']?', contenido, re.IGNORECASE):
+                advertencias.append("Clave API o token detectado.")
+    except Exception as e:
+        advertencias.append(f"Error al leer archivo: {e}")
+    return advertencias
+
+def analizar_firma(ruta):
+    try:
+        pe = pefile.PE(ruta)
+        if hasattr(pe, 'DIRECTORY_ENTRY_SECURITY'):
+            return "Firmado digitalmente"
+        else:
+            return "NO firmado digitalmente"
+    except Exception:
+        return "No se pudo analizar"
+
+def generar_reporte_xml(nombre_archivo="reporte_vulnerabilidades.xml"):
+    root = ET.Element("reporte")
+    fecha = ET.SubElement(root, "fecha")
+    fecha.text = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    for r in resultados:
+        nodo = ET.SubElement(root, "archivo", nombre=r["archivo"], extension=r["extension"])
+        ET.SubElement(nodo, "firma_digital").text = r["firma_digital"]
+        advertencias = ET.SubElement(nodo, "advertencias")
+        for adv in r["advertencias"]:
+            ET.SubElement(advertencias, "advertencia").text = adv
+
+    tree = ET.ElementTree(root)
+    tree.write(nombre_archivo, encoding="utf-8", xml_declaration=True)
+    print(f"Reporte XML generado: {nombre_archivo}")
+
+def generar_reporte_pdf(nombre_archivo="reporte_vulnerabilidades.pdf"):
+    c = canvas.Canvas(nombre_archivo, pagesize=letter)
+    width, height = letter
+    c.setFont("Helvetica", 10)
+    y = height - 40
+
+    c.drawString(50, y, f"Reporte de Análisis de Vulnerabilidades - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    y -= 30
+
+    for r in resultados:
+        if y < 100:
+            c.showPage()
+            c.setFont("Helvetica", 10)
+            y = height - 40
+
+        c.drawString(50, y, f"Archivo: {r['archivo']}")
+        y -= 15
+        c.drawString(70, y, f"Extensión: {r['extension']} | Firma digital: {r['firma_digital']}")
+        y -= 15
+
+        for adv in r['advertencias']:
+            c.drawString(90, y, f"- {adv}")
+            y -= 15
+        y -= 10
+
+    c.save()
+    print(f"Reporte PDF generado: {nombre_archivo}")
+
+if __name__ == "__main__":
+    directorio = input("Ingrese el path del directorio a analizar: ").strip()
+    if os.path.isdir(directorio):
+        analizar_directorio(directorio)
+        generar_reporte_xml()
+        generar_reporte_pdf()
+    else:
+        print("El directorio especificado no existe.")

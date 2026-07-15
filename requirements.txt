@@ -1,0 +1,11 @@
+# Dependencias de analisis_app_escritorio.py
+# Instalar en un entorno virtual:
+#   python3 -m venv venv
+#   ./venv/bin/pip install -r requirements.txt   (Linux/WSL)
+#   .\venv\Scripts\pip install -r requirements.txt  (Windows)
+#
+# La herramienta funciona sin estas librerias (nucleo con stdlib), pero
+# se recomienda instalarlas para el analisis completo.
+
+pefile>=2024.8.26     # analisis PE: firma, mitigaciones, imports, .NET
+reportlab>=4.0        # exportacion de reportes a PDF
